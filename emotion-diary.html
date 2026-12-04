@@ -441,7 +441,7 @@
     </div>
 
     <script>
-        var yy_api = "http://127.0.0.1:8325/api/ai/chat";
+        var yy_api = "http://127.0.0.1:8323/api/ai/chat";
         var yy_storageKey = "yy_emotion_records";
         var yy_maxRecords = 10;
 
@@ -730,7 +730,7 @@
 
                     var yy_message = yy_error && yy_error.message ? yy_error.message : "网络异常，请稍后重试";
                     if (yy_message === "Failed to fetch") {
-                        yy_message = "无法连接解析服务，请先在本地启动 backend（node app.js），再通过 http://127.0.0.1:8325 访问";
+                        yy_message = "无法连接解析服务，请先在本地启动 backend（node app.js），再通过 http://127.0.0.1:8323 访问";
                     }
 
                     alert("解析失败：" + yy_message);
