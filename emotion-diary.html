@@ -309,6 +309,51 @@
             text-align: center;
         }
 
+        /* 解析服务状态提示 */
+        .yy_service {
+            display: inline-flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 16px;
+            padding: 7px 14px;
+            border: 1px solid var(--yy_line);
+            border-radius: 999px;
+            background: rgba(255, 253, 248, 0.72);
+            font-size: 12px;
+            color: var(--yy_muted);
+        }
+
+        .yy_service_dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #c2bcae;
+            transition: background 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .yy_service.is_ok .yy_service_dot {
+            background: #5f8c5a;
+            box-shadow: 0 0 0 3px rgba(95, 140, 90, 0.16);
+        }
+
+        .yy_service.is_off .yy_service_dot {
+            background: #c0584a;
+            box-shadow: 0 0 0 3px rgba(192, 88, 74, 0.16);
+        }
+
+        .yy_service.is_ok #yy_service_text {
+            color: #4a6b45;
+        }
+
+        .yy_service.is_off #yy_service_text {
+            color: #b04a3d;
+        }
+
+        .yy_service_meta {
+            color: var(--yy_muted);
+        }
+
         .yy_history {
             margin-top: 34px;
         }
@@ -414,6 +459,11 @@
             <span class="yy_eyebrow">EMOTION DIARY</span>
             <h1 class="yy_title">情绪日记 · 正念解析</h1>
             <p class="yy_subtitle">像聊天一样写下此刻的心情，我会解析出主导情绪与身体感受，并给出适合的正念场景。仅做信息抽取，不做心理诊断。</p>
+            <div class="yy_service" id="yy_service">
+                <span class="yy_service_dot"></span>
+                <span id="yy_service_text">正在检测解析服务…</span>
+                <span class="yy_service_meta" id="yy_service_meta"></span>
+            </div>
         </header>
 
         <section class="yy_chat">
@@ -479,6 +529,13 @@
         var yy_submitEl = document.getElementById("yy_submit");
         var yy_historyListEl = document.getElementById("yy_history_list");
         var yy_historyEmptyEl = document.getElementById("yy_history_empty");
+
+        var yy_serviceEl = document.getElementById("yy_service");
+        var yy_serviceTextEl = document.getElementById("yy_service_text");
+        var yy_serviceMetaEl = document.getElementById("yy_service_meta");
+        var yy_serviceBase = yy_api.replace(/\/api\/.*$/, "");
+        var yy_servicePort = yy_serviceBase.split(":").pop();
+        var yy_lastRequestTime = "";
 
         // 对话上下文：只保存成功往返的 user / assistant 消息
         var yy_conversation = [];
@@ -672,6 +729,40 @@
             yy_submitEl.textContent = yy_loading ? "解析中…" : "发送";
         }
 
+        // 功能：按在线状态更新服务状态条的文字、配色与最近请求时间
+        function yy_renderService(yy_online) {
+            yy_serviceEl.classList.toggle("is_ok", yy_online);
+            yy_serviceEl.classList.toggle("is_off", !yy_online);
+            yy_serviceTextEl.textContent = yy_online ? "解析服务在线" : "解析服务离线";
+            yy_serviceMetaEl.textContent = "端口 " + yy_servicePort + " · " +
+                (yy_lastRequestTime ? "最近请求 " + yy_lastRequestTime : "暂无请求");
+        }
+
+        // 功能：记录最近一次请求时间，并同步服务状态
+        function yy_markRequest(yy_online) {
+            if (yy_online) {
+                yy_lastRequestTime = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+            }
+            yy_renderService(yy_online);
+        }
+
+        // 功能：请求后端页面检测解析服务是否可用，4 秒超时判定离线
+        function yy_checkService() {
+            var yy_timer = setTimeout(function () {
+                yy_renderService(false);
+            }, 4000);
+
+            fetch(yy_serviceBase + "/", { method: "GET", cache: "no-store" })
+                .then(function (yy_res) {
+                    clearTimeout(yy_timer);
+                    yy_renderService(yy_res.ok);
+                })
+                .catch(function () {
+                    clearTimeout(yy_timer);
+                    yy_renderService(false);
+                });
+        }
+
         // 功能：把当前对话与本次输入组装成 messages 数组
         function yy_buildMessages(yy_text) {
             return [{ role: "system", content: yy_systemPrompt }]
@@ -706,6 +797,7 @@
                 body: JSON.stringify(yy_payload)
             })
                 .then(function (yy_res) {
+                    yy_markRequest(true);
                     return yy_res.json();
                 })
                 .then(function (yy_res) {
@@ -729,6 +821,9 @@
                     yy_typing.remove();
 
                     var yy_message = yy_error && yy_error.message ? yy_error.message : "网络异常，请稍后重试";
+                    if (yy_error && yy_error.name === "TypeError") {
+                        yy_markRequest(false);
+                    }
                     if (yy_message === "Failed to fetch") {
                         yy_message = "无法连接解析服务，请先在本地启动 backend（node app.js），再通过 http://127.0.0.1:8323 访问";
                     }
@@ -753,6 +848,8 @@
             });
 
             yy_renderHistory();
+            yy_checkService();
+            setInterval(yy_checkService, 15000);
             yy_diaryEl.focus();
         }
 
